@@ -26,7 +26,7 @@ class XclassedRecordListController extends RecordListController
             return;
         }
 
-        $tablesOnPage = $dbList->getTablesOnPage();
+        $tablesOnPage = $this->getTablesOnPage($dbList);
         if (count($tablesOnPage) < 2) {
             return;
         }
@@ -69,5 +69,32 @@ class XclassedRecordListController extends RecordListController
         }
 
         $view->addButtonToButtonBar($dropdownButton, ButtonBar::BUTTON_POSITION_RIGHT, 0);
+    }
+
+    /**
+     * Tables with records on the page, in the order of the list module. Works on the given instance instead of an
+     * XCLASS of DatabaseRecordList, as other extensions (e.g. ai_suite) replace that class with a DI decorator.
+     *
+     * @return list<string>
+     */
+    private function getTablesOnPage(DatabaseRecordList $dbList): array
+    {
+        $singleTable = $dbList->table;
+        // The dropdown lists all tables, also in the single table view
+        $dbList->table = '';
+        try {
+            $tables = (fn(): array => $this->getTablesToRender())->call($dbList);
+        } finally {
+            $dbList->table = $singleTable;
+        }
+
+        return array_values(array_filter(
+            $tables,
+            static fn(string $table): bool => (int)$dbList->getQueryBuilder($table, ['*'], false, 0, 1)
+                ->count('*')
+                ->resetOrderBy()
+                ->executeQuery()
+                ->fetchOne() > 0
+        ));
     }
 }
